@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="description" content="Things Benny Jiang would like. Got one? Take it off the list.">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <link rel="canonical" href="https://bennyjiang.com/wishlist/">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">
+    <title>Wishlist · Benny Jiang</title>
+    <style>
+      /* Same bones as bennyjiang.com/styles.css, so this reads as a page of that site. */
+      body {
+        line-height: 1.4;
+        font-size: 16px;
+        padding: 0 10px;
+        margin: 50px auto;
+        max-width: 650px;
+      }
+      #maincontent {
+        max-width: 42em;
+        margin: 70px auto 15px;
+      }
+      h2 { margin-top: 0; }
+      ul { margin-top: 0.5em; margin-bottom: 1.5em; }
+      li { margin: 0.2em 0; }
+
+      /* Wishlist bits. */
+      .quiet { color: #666; }
+      .price { color: #666; white-space: nowrap; }
+      button, input { font: inherit; }
+      button {
+        font-size: 0.8em;
+        padding: 0.1em 0.55em;
+        margin-left: 0.15em;
+        border: 1px solid #999;
+        border-radius: 3px;
+        background: #fff;
+        color: #222;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button:hover { background: #f1f1f1; }
+      button.primary { border-color: #222; background: #222; color: #fff; }
+      button.primary:hover { background: #000; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #1a5fb4; outline-offset: 2px; }
+      input[type="text"], input[type="url"], input[type="password"] {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.3em 0.45em;
+        border: 1px solid #999;
+        border-radius: 3px;
+        background: #fff;
+        color: #111;
+      }
+      form.panel {
+        margin: 0.5em 0 0.9em;
+        padding: 0.7em 0.8em 0.8em;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        background: #fafafa;
+      }
+      form.panel p { margin: 0 0 0.6em; }
+      form.panel .fields { display: grid; gap: 0.45em; grid-template-columns: 1fr 1fr; margin-bottom: 0.6em; }
+      form.panel .fields .wide { grid-column: 1 / -1; }
+      form.panel label { display: block; font-size: 0.8em; color: #555; }
+      form.panel label input { display: block; margin-top: 0.15em; font-size: 1.25em; }
+      form.panel button { margin-left: 0; margin-right: 0.3em; font-size: 0.9em; padding: 0.25em 0.8em; }
+      #flash { min-height: 1.4em; margin: 0 0 0.6em; }
+      #flash.bad { color: #a40000; }
+      #flash.good { color: #1b6b2f; }
+      #list { min-height: 1.6em; }
+      #list li.gone {
+        overflow: hidden;
+        text-decoration: line-through;
+        color: #888;
+        animation: pop 0.55s ease-in 0.25s forwards;
+      }
+      #list li.gone a { color: inherit; }
+      @keyframes pop {
+        to { opacity: 0; max-height: 0; margin-top: 0; margin-bottom: 0; transform: translateX(1.5em); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #list li.gone { animation-duration: 0.01s; animation-delay: 0.6s; }
+      }
+      .foot { margin-top: 2.5em; font-size: 0.85em; color: #666; }
+      .foot button { font-size: 1em; }
+      .foot form { display: inline-flex; gap: 0.3em; align-items: center; vertical-align: middle; }
+      .foot input { width: 11em; padding: 0.1em 0.4em; }
+      a.bookmarklet { padding: 0.05em 0.5em; border: 1px dashed #888; border-radius: 3px; text-decoration: none; cursor: grab; }
+      @media (max-width: 480px) {
+        form.panel .fields { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="maincontent">
+      <h2>Benny's wishlist</h2>
+
+      <p>
+        Some things I would like. Each one links to where it can be bought. If you get me one,
+        press <em>I got this</em> and it comes off the list, so nobody buys the same thing twice. Thank you!
+      </p>
+
+      <div id="owner-add"></div>
+      <p id="flash" role="status" aria-live="polite"></p>
+      <ul id="list"><li class="quiet">Loading the list…</li></ul>
+      <div id="thanks"></div>
+      <div id="bought"></div>
+
+      <noscript><p>This list needs JavaScript to load.</p></noscript>
+
+      <p class="foot" id="foot"><a href="https://bennyjiang.com/">bennyjiang.com</a></p>
+    </main>
+    <script src="wishlist.js" defer></script>
+  </body>
+</html>

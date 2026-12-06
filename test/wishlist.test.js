@@ -20,6 +20,8 @@ test('owner adds items with a picture and a variant; newest goes on top', () => 
   assert.equal(socks.variant, 'Size M, grey');
   assert.equal(socks.image, 'https://cdn.example/socks.jpg');
   assert.equal(kettle.image, '');
+  add(state, 'Lamp', { image: 'http://cdn.example/lamp.jpg' });
+  assert.equal(view(state, false).items[0].image, 'https://cdn.example/lamp.jpg', 'http pictures are upgraded');
 });
 
 test('links and pictures must be http(s)', () => {

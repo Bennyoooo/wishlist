@@ -492,15 +492,18 @@
     );
   }
 
-  // Runs on a shop's product page: grabs the link, name, picture, price and chosen options, then opens the wishlist.
+  // Runs on a shop's product page: grabs the link, name, picture, price and the options that are selected,
+  // then opens the wishlist with them filled in. Shopify shops publish their variants; Amazon shows the
+  // chosen options next to each picker; everything else falls back to the page's meta tags.
   function bookmarklet(page) {
-    const code = `(()=>{const d=document,m=s=>d.querySelector(s)?.content||'',t=s=>d.querySelector(s)?.textContent.trim()||'';
-const c=m('meta[property="product:price:currency"],meta[property="og:price:currency"]');
-let p=m('meta[property="product:price:amount"],meta[property="og:price:amount"]');
-p=p?(c&&c!=='USD'?p+' '+c:'$'+p):t('#corePrice_feature_div .a-offscreen,.a-price .a-offscreen');
-let i=m('meta[property="og:image"]')||d.querySelector('#landingImage')?.src||'';try{i=i&&new URL(i,location.href).href}catch{i=''}
-const v=[...new Set([...d.querySelectorAll('#twister_feature_div .selection,form[action*="/cart/add"] input[type=radio]:checked,form[action*="/cart/add"] select:not([name=id]) option:checked')].map(e=>(e.tagName==='INPUT'?e.value:e.textContent).trim()).filter(x=>x&&!/^\\d+$/.test(x)))].join(', ');
-open(${JSON.stringify(page)}+'?'+new URLSearchParams({add:location.href,name:m('meta[property="og:title"]')||d.title,image:i,price:p,variant:v}))})()`;
+    const code = `(()=>{const d=document,L=location,m=s=>d.querySelector(s)?.content||'',t=s=>d.querySelector(s)?.textContent.trim()||'',f=(n,c)=>n?(c&&c!=='USD'?n+' '+c:'$'+n):'';
+let u=L.href,v='',p='';
+const S=window.ShopifyAnalytics?.meta,V=S?.product?.variants||[],id=new URLSearchParams(L.search).get('variant')||S?.selectedVariantId||d.querySelector('form[action*="/cart/add"] [name=id]')?.value,sv=V.find(x=>x.id==id);
+if(sv){p=f((sv.price/100).toFixed(2),S.currency);if(V.length>1){v=(sv.public_title||'').replace(/ \\/ /g,', ');const U=new URL(u);U.searchParams.set('variant',sv.id);u=U.href}}
+if(!v)v=[...new Set([...d.querySelectorAll('.inline-twister-dim-title-value,[id^="variation_"] .selection,form[action*="/cart/add"] input[type=radio]:checked')].map(e=>(e.value||e.textContent).trim()).filter(x=>x&&!/^\\d+$/.test(x)))].join(', ');
+if(!p)p=f(m('meta[property="product:price:amount"],meta[property="og:price:amount"]'),m('meta[property="product:price:currency"],meta[property="og:price:currency"]'))||t('#corePrice_feature_div .a-offscreen,.a-price .a-offscreen');
+let i=m('meta[property="og:image:secure_url"]')||m('meta[property="og:image"]')||d.querySelector('#landingImage')?.src||'';try{i=i&&new URL(i,u).href}catch{i=''}
+open(${JSON.stringify(page)}+'?'+new URLSearchParams({add:u,name:m('meta[property="og:title"]')||d.title,image:i,price:p,variant:v}))})()`;
     return `javascript:${encodeURIComponent(code.replace(/\n/g, ''))}`;
   }
 

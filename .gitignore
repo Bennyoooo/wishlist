@@ -4,3 +4,4 @@ node_modules/
 .env*
 .owner-key
 .vercel
+.ntfy-topic

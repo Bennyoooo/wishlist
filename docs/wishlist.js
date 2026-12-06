@@ -5,7 +5,8 @@
   const REMOTE_API = 'https://benny-wishlist.vercel.app/api/wishlist';
   const sameOrigin = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.hostname.endsWith('.vercel.app');
   const API = sameOrigin ? '/api/wishlist' : REMOTE_API;
-  const THANKS_FOR_MS = 30 * 24 * 60 * 60 * 1000;
+  const KEEP_NOTES_MS = 60 * 24 * 60 * 60 * 1000;
+  const ITEM_FIELDS = ['url', 'name', 'variant', 'price', 'note', 'image'];
 
   const saved = {
     get(name) {
@@ -24,11 +25,12 @@
       }
     },
   };
+  saved.set('mine', null); // left over from the first version
 
   let key = saved.get('key'); // owner key, only on the owner's devices
-  let mine = (saved.get('mine') || []).filter((m) => Date.now() - m.at < THANKS_FOR_MS); // what this visitor took off
-  let data = null; // { owner, items, bought? }
-  const ui = { claim: null, asked: null, visited: null, edit: null, removing: null, spoilers: false, keyBox: false, busy: false };
+  let notes = (saved.get('notes') || []).filter((n) => Date.now() - n.at < KEEP_NOTES_MS); // notes this visitor sent
+  let data = null; // { owner, items, bought }
+  const ui = { ask: null, asked: null, visited: null, edit: null, removing: null, keyBox: false, busy: false };
   const alreadyAsked = new Set();
   let prefill = null;
 
@@ -46,11 +48,22 @@
     return el;
   }
 
-  const button = (label, onclick, props) => h('button', { type: 'button', onclick, ...props }, label);
+  const button = (label, onclick, props) => h('button', { type: 'button', className: 'btn', onclick, ...props }, label);
+  const textButton = (label, onclick, props) => h('button', { type: 'button', className: 'text-btn', onclick, ...props }, label);
 
   function field(label, name, value, { wide = false, ...props } = {}) {
     const input = h('input', { type: 'text', name, value: value || '', autocomplete: 'off', ...props });
     return h('label', { className: wide ? 'wide' : '' }, label, input);
+  }
+
+  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const safeLink = (url) => (/^https?:\/\//i.test(url) ? url : '#');
+  function shop(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return 'the shop';
+    }
   }
 
   let flashTimer;
@@ -58,7 +71,7 @@
     clearTimeout(flashTimer);
     $('flash').textContent = message || '';
     $('flash').className = kind || '';
-    if (message) flashTimer = setTimeout(() => flash(''), 7000);
+    if (message) flashTimer = setTimeout(() => flash(''), 8000);
   }
 
   async function call(body, query = '') {
@@ -97,9 +110,7 @@
         return load({ quiet });
       }
       if (!data) {
-        $('list').replaceChildren(
-          h('li', { className: 'quiet' }, "Couldn't load the list. ", button('Try again', () => load())),
-        );
+        $('list').replaceChildren(h('li', { className: 'empty' }, "Couldn't load the list. ", button('Try again', () => load())));
         return;
       }
       if (!quiet) flash(err.message, 'bad');
@@ -129,83 +140,130 @@
     saved.set('key', key);
   }
 
-  function setMine(next) {
-    mine = next;
-    saved.set('mine', mine.length ? mine : null);
+  function setNotes(next) {
+    notes = next;
+    saved.set('notes', notes.length ? notes : null);
+  }
+
+  // ---------- one row ----------
+
+  function picture(item) {
+    const blank = () => h('a', { className: 'pic none', href: safeLink(item.url), target: '_blank', rel: 'noopener', tabIndex: -1, 'aria-hidden': 'true' }, item.name.trim().charAt(0).toUpperCase());
+    if (!/^https?:\/\//i.test(item.image || '')) return blank();
+    const link = h(
+      'a',
+      { className: 'pic', href: safeLink(item.url), target: '_blank', rel: 'noopener', tabIndex: -1, onclick: () => visit(item) },
+      // no-referrer: shops' image servers often refuse requests that come from another site
+      h('img', { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: () => link.replaceWith(blank()) }),
+    );
+    return link;
+  }
+
+  function visit(item) {
+    if (!data.owner) ui.visited = item.id;
+  }
+
+  function row(item, index) {
+    const myNote = notes.find((n) => n.id === item.id);
+    return h(
+      'li',
+      { className: 'item', id: `item-${item.id}` },
+      picture(item),
+      h(
+        'div',
+        null,
+        h(
+          'div',
+          { className: 'head' },
+          h('h3', { className: 'name' }, h('a', { href: safeLink(item.url), target: '_blank', rel: 'noopener', onclick: () => visit(item) }, item.name)),
+          item.price && h('span', { className: 'price' }, item.price),
+        ),
+        item.variant && h('p', { className: 'variant' }, h('span', { className: 'label' }, 'Which one'), item.variant),
+        item.note && h('p', { className: 'note' }, item.note),
+        data.owner ? ownerSide(item, index) : visitorSide(item, myNote),
+      ),
+    );
   }
 
   // ---------- visitors ----------
 
-  function itemLine(item) {
-    const href = /^https?:\/\//i.test(item.url) ? item.url : '#';
-    const link = h(
-      'a',
-      {
-        href,
-        target: '_blank',
-        rel: 'noopener',
-        onclick: () => {
-          if (!data.owner) ui.visited = item.id;
-        },
-      },
-      item.name,
-    );
-    return [link, item.note ? `, ${item.note}` : '', item.price ? [' ', h('span', { className: 'price' }, `(${item.price})`)] : '', ' '];
+  function visitorSide(item, myNote) {
+    const shopLink = h('a', { className: 'btn primary', href: safeLink(item.url), target: '_blank', rel: 'noopener', onclick: () => visit(item) }, `View at ${shop(item.url)} ↗`);
+    if (myNote) {
+      return [
+        h('p', { className: 'flag-line' }, 'You told Benny you got this. He will take it off the list once he has seen your note.'),
+        h('p', { className: 'actions' }, shopLink, button('Take it back', () => takeBack(myNote))),
+      ];
+    }
+    return [
+      item.pending && h('p', { className: 'flag-line' }, h('span', { className: 'flag' }, 'Maybe taken'), ' Someone says they got this. Benny is checking.'),
+      ui.ask === item.id
+        ? noteForm(item)
+        : h(
+            'p',
+            { className: 'actions' },
+            shopLink,
+            button('I got this', () => {
+              ui.ask = item.id;
+              ui.asked = null;
+              render();
+              $(`item-${item.id}`).querySelector('input')?.focus();
+            }),
+          ),
+    ];
   }
 
-  function claimForm(item) {
+  function noteForm(item) {
     const form = h(
       'form',
       {
         className: 'panel',
         onsubmit: (event) => {
           event.preventDefault();
-          claim(item, form);
+          sendNote(item, form);
         },
       },
       h(
         'p',
         null,
         ui.asked === item.id ? h('strong', null, 'Did you get it? ') : '',
-        'This takes it off the list so nobody else buys it. Your name and note are only for Benny.',
+        'Benny gets your note and takes it off the list, so nobody else buys the same thing.',
+        item.variant ? ` He asked for: ${item.variant}.` : '',
       ),
       h(
         'div',
         { className: 'fields' },
-        field('Your name (optional)', 'by', '', { maxLength: 80, autocomplete: 'name' }),
+        field('Your name', 'by', saved.get('by') || '', { maxLength: 80, required: true, autocomplete: 'name' }),
         field('A note for Benny (optional)', 'note', '', { maxLength: 500 }),
       ),
-      h('button', { type: 'submit', className: 'primary' }, 'Yes, take it off the list'),
+      h('button', { type: 'submit', className: 'btn primary' }, 'Tell Benny'),
+      ' ',
       button('Not yet', () => {
-        ui.claim = ui.asked = null;
+        ui.ask = ui.asked = null;
         render();
       }),
     );
     return form;
   }
 
-  async function claim(item, form) {
+  async function sendNote(item, form) {
     if (ui.busy) return;
     ui.busy = true;
     const buttons = [...form.querySelectorAll('button')];
     buttons.forEach((b) => (b.disabled = true));
     try {
-      const res = await call({ action: 'claim', id: item.id, by: form.elements.by.value, note: form.elements.note.value });
+      const by = form.elements.by.value.trim();
+      const res = await call({ action: 'request', id: item.id, by, note: form.elements.note.value });
       adopt(res);
-      setMine([...mine, { id: item.id, name: item.name, undo: res.undo, at: Date.now() }]);
-      ui.claim = ui.asked = null;
-      flash(`Thank you! “${item.name}” is off the list.`, 'good');
-      renderThanks();
-      // Cross it out and let it slide away before the list redraws without it.
-      const li = $(`item-${item.id}`);
-      li.replaceChildren(item.name);
-      li.style.maxHeight = `${li.offsetHeight}px`;
-      li.classList.add('gone');
-      setTimeout(render, 1000);
+      saved.set('by', by);
+      setNotes([...notes.filter((n) => n.id !== item.id), { id: item.id, name: item.name, token: res.token, at: Date.now() }]);
+      ui.ask = ui.asked = null;
+      flash(`Thank you! Benny has your note about “${item.name}”.`, 'good');
+      render();
     } catch (err) {
       flash(err.message, 'bad');
       if (err.status === 404 || err.status === 409) {
-        ui.claim = ui.asked = null;
+        ui.ask = ui.asked = null;
         await load({ quiet: true });
       } else {
         buttons.forEach((b) => (b.disabled = false));
@@ -215,18 +273,18 @@
     }
   }
 
-  function undo(entry) {
-    const forget = () => setMine(mine.filter((m) => m.id !== entry.id));
+  function takeBack(entry) {
     if (ui.busy) return;
     ui.busy = true;
-    call({ action: 'unclaim', id: entry.id, undo: entry.undo })
+    const forget = () => setNotes(notes.filter((n) => n.id !== entry.id));
+    call({ action: 'withdraw', id: entry.id, token: entry.token })
       .then((res) => {
         adopt(res);
         forget();
-        flash(`“${entry.name}” is back on the list.`, 'good');
+        flash(`Taken back. “${entry.name}” is open again.`, 'good');
       })
       .catch((err) => {
-        if (err.status === 403 || err.status === 404) forget();
+        if (err.status === 404) forget();
         flash(err.message, 'bad');
       })
       .finally(() => {
@@ -235,45 +293,39 @@
       });
   }
 
-  function renderThanks() {
-    // Not in owner mode: that would spoil the surprise on the owner's own device.
-    const shown = data?.owner ? [] : mine;
-    $('thanks').replaceChildren(
-      ...shown.map((entry) =>
-        h('p', null, `You got “${entry.name}”. Thank you! `, button('Undo', () => undo(entry), { title: 'Put it back on the list' })),
-      ),
-    );
-  }
-
   // ---------- owner ----------
 
-  function ownerButtons(item, index, count) {
+  function ownerSide(item, index) {
+    if (ui.edit === item.id) return editForm(item);
+    const last = index === data.items.length - 1;
     return [
-      button('edit', () => {
-        ui.edit = item.id;
-        render();
-        $(`item-${item.id}`).querySelector('input[name="name"]')?.focus();
-      }),
-      button('↑', () => act({ action: 'move', id: item.id, dir: 'up' }), { disabled: index === 0, 'aria-label': 'Move up', title: 'Move up' }),
-      button('↓', () => act({ action: 'move', id: item.id, dir: 'down' }), {
-        disabled: index === count - 1,
-        'aria-label': 'Move down',
-        title: 'Move down',
-      }),
-      ui.removing === item.id
-        ? button('really remove?', () => {
-            ui.removing = null;
-            act({ action: 'remove', id: item.id }, () => flash(`Removed “${item.name}”.`, 'good'));
-          })
-        : button('remove', () => {
-            ui.removing = item.id;
-            render();
-            setTimeout(() => {
-              if (ui.removing !== item.id) return;
+      item.pending && h('p', { className: 'flag-line' }, h('span', { className: 'flag' }, `${item.requests.length} waiting`), ' See the notes at the top.'),
+      h(
+        'p',
+        { className: 'tools' },
+        textButton('edit', () => {
+          ui.edit = item.id;
+          render();
+          $(`item-${item.id}`).querySelector('input[name="name"]')?.focus();
+        }),
+        textButton('move up', () => act({ action: 'move', id: item.id, dir: 'up' }), { disabled: index === 0 }),
+        textButton('move down', () => act({ action: 'move', id: item.id, dir: 'down' }), { disabled: last }),
+        textButton('mark as bought', () => act({ action: 'approve', id: item.id }, () => flash(`“${item.name}” is off the list.`, 'good'))),
+        ui.removing === item.id
+          ? textButton('really remove?', () => {
               ui.removing = null;
+              act({ action: 'remove', id: item.id }, () => flash(`Removed “${item.name}”.`, 'good'));
+            })
+          : textButton('remove', () => {
+              ui.removing = item.id;
               render();
-            }, 4000);
-          }),
+              setTimeout(() => {
+                if (ui.removing !== item.id) return;
+                ui.removing = null;
+                render();
+              }, 4000);
+            }),
+      ),
     ];
   }
 
@@ -283,12 +335,14 @@
       { className: 'fields' },
       field('Link to buy it', 'url', item?.url, { wide: true, required: true, inputMode: 'url', autocapitalize: 'off', placeholder: 'https://' }),
       field('Name', 'name', item?.name, { wide: true, required: true, maxLength: 200 }),
-      field('Note (optional)', 'note', item?.note, { maxLength: 500, placeholder: 'size, color, why' }),
-      field('Price (optional)', 'price', item?.price, { maxLength: 40, placeholder: '$' }),
+      field('Which one (size, color, model)', 'variant', item?.variant, { maxLength: 200, placeholder: 'e.g. Black, 256 GB' }),
+      field('Price', 'price', item?.price, { maxLength: 40, placeholder: '$' }),
+      field('Note', 'note', item?.note, { wide: true, maxLength: 500, placeholder: 'anything a buyer should know' }),
+      field('Picture link', 'image', item?.image, { wide: true, inputMode: 'url', autocapitalize: 'off', placeholder: 'https://…jpg (filled in for you when the shop allows it)' }),
     );
   }
 
-  const read = (form) => Object.fromEntries(['url', 'name', 'note', 'price'].map((n) => [n, form.elements[n].value]));
+  const read = (form) => Object.fromEntries(ITEM_FIELDS.map((name) => [name, form.elements[name].value]));
 
   function editForm(item) {
     const form = h(
@@ -304,7 +358,8 @@
         },
       },
       itemFields(item),
-      h('button', { type: 'submit', className: 'primary' }, 'Save'),
+      h('button', { type: 'submit', className: 'btn primary' }, 'Save'),
+      ' ',
       button('Cancel', () => {
         ui.edit = null;
         render();
@@ -315,7 +370,7 @@
 
   /** Built once and kept, so a redraw never wipes what the owner is typing. */
   function addForm() {
-    const hint = h('span', { className: 'quiet' });
+    const hint = h('span', { className: 'hint' });
     const form = h(
       'form',
       {
@@ -326,31 +381,45 @@
           act({ action: 'add', ...read(form) }, () => {
             form.reset();
             hint.textContent = '';
+            box.open = false;
             flash('Added.', 'good');
-            form.elements.url.focus();
           });
         },
       },
       h('p', null, h('strong', null, 'Add something')),
       itemFields(null),
-      h('button', { type: 'submit', className: 'primary' }, 'Add to list'),
+      h('button', { type: 'submit', className: 'btn primary' }, 'Add to list'),
+      ' ',
+      button('Cancel', () => {
+        form.reset();
+        hint.textContent = '';
+        box.open = false;
+      }),
       hint,
     );
+    const box = h('details', { className: 'adder', id: 'adder' }, h('summary', { className: 'btn primary' }, '+ Add something'), form);
+    box.addEventListener('toggle', () => {
+      if (box.open && !form.elements.url.value) form.elements.url.focus();
+    });
 
-    // Paste a link and the name fills itself in when the shop allows it.
-    const { url, name } = form.elements;
+    // Paste a link and the name, picture and price fill themselves in when the shop allows it.
+    const { url } = form.elements;
     const lookUp = async () => {
       const link = url.value.trim();
-      if (!link || name.value.trim() || !/^(https?:\/\/)?[^\s/]+\.[^\s]+$/i.test(link)) return;
-      hint.textContent = ' Looking up the name…';
-      const title = await call(null, `?title=${encodeURIComponent(link)}`).then((res) => res.title, () => '');
+      const blanks = ['name', 'image', 'price'].filter((name) => !form.elements[name].value.trim());
+      if (!link || !blanks.length || !/^(https?:\/\/)?[^\s/]+\.[^\s]+$/i.test(link)) return;
+      hint.textContent = 'Reading the page…';
+      const page = await call(null, `?lookup=${encodeURIComponent(link)}`).catch(() => ({}));
       if (url.value.trim() !== link) return;
-      if (title && !name.value.trim()) name.value = title;
-      hint.textContent = title ? '' : " Couldn't read the name from that page, so type it in.";
+      const found = { name: page.title, image: page.image, price: page.price };
+      for (const name of blanks) {
+        if (found[name] && !form.elements[name].value.trim()) form.elements[name].value = found[name];
+      }
+      hint.textContent = page.title ? 'Filled in what the page says. Check it, and add which one you want.' : "Couldn't read that page, so fill it in by hand.";
     };
     url.addEventListener('change', lookUp);
     url.addEventListener('paste', () => setTimeout(lookUp, 0));
-    return form;
+    return box;
   }
 
   function renderOwnerAdd() {
@@ -359,29 +428,51 @@
     if (!slot.firstChild) slot.append(addForm());
     if (prefill) {
       const form = $('add');
-      form.elements.url.value = prefill.url;
-      form.elements.name.value = prefill.name;
+      for (const name of ITEM_FIELDS) form.elements[name].value = prefill[name] || '';
       prefill = null;
-      form.elements.note.focus();
+      $('adder').open = true;
+      form.elements[form.elements.variant.value ? 'note' : 'variant'].focus();
     }
+  }
+
+  function renderInbox() {
+    const slot = $('inbox');
+    const waiting = data.owner ? data.items.flatMap((item) => item.requests.map((request) => ({ item, request }))) : [];
+    if (!waiting.length) return slot.replaceChildren();
+    waiting.sort((a, b) => a.request.at.localeCompare(b.request.at));
+    slot.replaceChildren(
+      h(
+        'section',
+        { className: 'inbox' },
+        h('h3', null, waiting.length === 1 ? '1 note waiting for you' : `${waiting.length} notes waiting for you`),
+        waiting.map(({ item, request }) =>
+          h(
+            'div',
+            { className: 'entry' },
+            h('p', null, h('strong', null, request.by), ' says they got ', h('strong', null, item.name), h('span', { className: 'quiet' }, ` · ${day(request.at)}`)),
+            request.note && h('blockquote', null, request.note),
+            h(
+              'p',
+              null,
+              button('Yes, take it off the list', () => act({ action: 'approve', id: item.id, request: request.id }, () => flash(`“${item.name}” is off the list.`, 'good')), { className: 'btn primary' }),
+              ' ',
+              button('No, keep it listed', () => act({ action: 'dismiss', id: item.id, request: request.id }, () => flash('Note dismissed. The item stays on the list.', 'good'))),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   function renderBought() {
     const slot = $('bought');
     if (!data.owner || !data.bought.length) return slot.replaceChildren();
-    const count = data.bought.length;
-    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const open = slot.querySelector('details')?.open;
     slot.replaceChildren(
       h(
-        'p',
-        null,
-        `${count} ${count === 1 ? 'thing has' : 'things have'} been bought for you. `,
-        button(ui.spoilers ? 'hide' : 'show (spoilers)', () => {
-          ui.spoilers = !ui.spoilers;
-          render();
-        }),
-      ),
-      ui.spoilers &&
+        'details',
+        { className: 'done', open },
+        h('summary', null, `Bought for you (${data.bought.length})`),
         h(
           'ul',
           null,
@@ -389,27 +480,38 @@
             h(
               'li',
               null,
-              h('s', null, item.name),
-              item.claim.by ? ` from ${item.claim.by}` : '',
-              item.claim.note ? `: “${item.claim.note}”` : '',
-              h('span', { className: 'quiet' }, ` (${day(item.claim.at)}) `),
-              button('put back', () => act({ action: 'unclaim', id: item.id }, () => flash(`“${item.name}” is back on the list.`, 'good'))),
+              h('a', { href: safeLink(item.url), target: '_blank', rel: 'noopener' }, item.name),
+              item.bought.by ? ` from ${item.bought.by}` : '',
+              item.bought.note ? `: “${item.bought.note}”` : '',
+              h('span', { className: 'quiet' }, ` · ${day(item.bought.at)} · `),
+              textButton('put back on the list', () => act({ action: 'restore', id: item.id }, () => flash(`“${item.name}” is back on the list.`, 'good'))),
             ),
           ),
         ),
+      ),
     );
   }
 
+  // Runs on a shop's product page: grabs the link, name, picture, price and chosen options, then opens the wishlist.
+  function bookmarklet(page) {
+    const code = `(()=>{const d=document,m=s=>d.querySelector(s)?.content||'',t=s=>d.querySelector(s)?.textContent.trim()||'';
+const c=m('meta[property="product:price:currency"],meta[property="og:price:currency"]');
+let p=m('meta[property="product:price:amount"],meta[property="og:price:amount"]');
+p=p?(c&&c!=='USD'?p+' '+c:'$'+p):t('#corePrice_feature_div .a-offscreen,.a-price .a-offscreen');
+let i=m('meta[property="og:image"]')||d.querySelector('#landingImage')?.src||'';try{i=i&&new URL(i,location.href).href}catch{i=''}
+const v=[...new Set([...d.querySelectorAll('#twister_feature_div .selection,form[action*="/cart/add"] input[type=radio]:checked,form[action*="/cart/add"] select:not([name=id]) option:checked')].map(e=>(e.tagName==='INPUT'?e.value:e.textContent).trim()).filter(x=>x&&!/^\\d+$/.test(x)))].join(', ');
+open(${JSON.stringify(page)}+'?'+new URLSearchParams({add:location.href,name:m('meta[property="og:title"]')||d.title,image:i,price:p,variant:v}))})()`;
+    return `javascript:${encodeURIComponent(code.replace(/\n/g, ''))}`;
+  }
+
   function renderFoot() {
-    const parts = [h('a', { href: 'https://bennyjiang.com/' }, 'bennyjiang.com')];
+    const parts = [h('a', { href: 'https://bennyjiang.com/' }, '← bennyjiang.com')];
     if (data?.owner) {
-      const page = location.origin + location.pathname;
-      const bookmarklet = `javascript:void(window.open(${JSON.stringify(page)}+'?add='+encodeURIComponent(location.href)+'&name='+encodeURIComponent(document.title)))`;
       parts.push(
         ' · owner mode on this device · drag ',
-        h('a', { className: 'bookmarklet', href: bookmarklet, onclick: (event) => event.preventDefault(), title: 'Drag me to your bookmarks bar' }, '+ wishlist'),
-        ' to your bookmarks bar to add from any shop page · ',
-        button('leave owner mode', () => {
+        h('a', { className: 'bookmarklet', href: bookmarklet(location.origin + location.pathname), onclick: (event) => event.preventDefault(), title: 'Drag me to your bookmarks bar' }, '+ wishlist'),
+        ' to your bookmarks bar, then click it on any product page (pick the size and color first) · ',
+        textButton('leave owner mode', () => {
           setKey(null);
           ui.edit = ui.removing = null;
           load();
@@ -427,7 +529,7 @@
           },
         },
         h('input', { type: 'password', name: 'key', placeholder: 'owner key', required: true, autocomplete: 'off', 'aria-label': 'Owner key' }),
-        h('button', { type: 'submit' }, 'unlock'),
+        h('button', { type: 'submit', className: 'btn' }, 'unlock'),
       );
       parts.push(' · ', form);
       setTimeout(() => form.elements.key.focus(), 0);
@@ -439,36 +541,19 @@
 
   function render() {
     const onList = (id) => data.items.some((item) => item.id === id);
-    if (ui.claim && !onList(ui.claim)) ui.claim = ui.asked = null;
+    if (ui.ask && !onList(ui.ask)) ui.ask = ui.asked = null;
     if (ui.edit && !onList(ui.edit)) ui.edit = null;
-    // If the owner put something back, stop thanking the visitor for it.
-    if (mine.some((m) => onList(m.id))) setMine(mine.filter((m) => !onList(m.id)));
+    // Once Benny has dealt with an item it leaves the list, and so does this visitor's reminder of it.
+    if (notes.some((n) => !onList(n.id))) setNotes(notes.filter((n) => onList(n.id)));
 
+    renderInbox();
     renderOwnerAdd();
 
-    const rows = data.items.map((item, index) =>
-      h(
-        'li',
-        { id: `item-${item.id}` },
-        itemLine(item),
-        data.owner
-          ? ui.edit === item.id
-            ? editForm(item)
-            : ownerButtons(item, index, data.items.length)
-          : ui.claim === item.id
-            ? claimForm(item)
-            : button('I got this', () => {
-                ui.claim = item.id;
-                ui.asked = null;
-                render();
-                $(`item-${item.id}`).querySelector('input')?.focus();
-              }),
-      ),
-    );
+    const count = data.items.length;
+    $('count').textContent = count ? `${count} ${count === 1 ? 'thing' : 'things'}` : '';
     const empty = data.owner ? 'Nothing here yet. Add the first thing above.' : 'Nothing on the list right now. Check back later!';
-    $('list').replaceChildren(...(rows.length ? rows : [h('li', { className: 'quiet' }, empty)]));
+    $('list').replaceChildren(...(count ? data.items.map(row) : [h('li', { className: 'empty' }, empty)]));
 
-    renderThanks();
     renderBought();
     renderFoot();
   }
@@ -483,10 +568,11 @@
       else ui.keyBox = !key;
       history.replaceState(null, '', location.pathname + location.search);
     }
-    // …/wishlist/?add=<link>&name=<title> is what the bookmarklet opens.
+    // …/wishlist/?add=<link>&name=…&image=…&price=…&variant=… is what the bookmarklet opens.
     const params = new URLSearchParams(location.search);
     if (params.has('add')) {
-      prefill = { url: params.get('add'), name: params.get('name') || '' };
+      prefill = { url: params.get('add') };
+      for (const name of ['name', 'image', 'price', 'variant']) prefill[name] = params.get(name) || '';
       history.replaceState(null, '', location.pathname);
     }
   }
@@ -498,12 +584,13 @@
 
   // Coming back from a shop tab: refresh, and ask once whether they bought the thing they opened.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !data || ui.claim || ui.edit) return;
-    if (ui.visited && !alreadyAsked.has(ui.visited)) {
-      alreadyAsked.add(ui.visited);
-      ui.claim = ui.asked = ui.visited;
-    }
+    if (document.visibilityState !== 'visible' || !data || ui.ask || ui.edit) return;
+    const id = ui.visited;
     ui.visited = null;
+    if (id && !alreadyAsked.has(id) && !notes.some((n) => n.id === id)) {
+      alreadyAsked.add(id);
+      ui.ask = ui.asked = id;
+    }
     load({ quiet: true });
   });
 

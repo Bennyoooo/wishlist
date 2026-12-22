@@ -1,10 +1,10 @@
 (() => {
   'use strict';
 
-  // The list is stored behind a small API. On localhost and on the API's own domain it is same-origin.
-  const REMOTE_API = 'https://benny-wishlist.vercel.app/api/wishlist';
-  const sameOrigin = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.hostname.endsWith('.vercel.app');
-  const API = sameOrigin ? '/api/wishlist' : REMOTE_API;
+  // The list is stored behind a small API at the same address as the page. The old copy on bennyjiang.com
+  // has no API of its own, so a browser that still has that page cached uses the full address.
+  const onOldAddress = /(^|\.)bennyjiang\.com$/.test(location.hostname);
+  const API = onOldAddress ? 'https://benny-wishlist.vercel.app/api/wishlist' : '/api/wishlist';
   const KEEP_NOTES_MS = 60 * 24 * 60 * 60 * 1000;
   const ITEM_FIELDS = ['url', 'name', 'variant', 'price', 'note', 'image'];
 
@@ -564,14 +564,14 @@ open(${JSON.stringify(page)}+'?'+new URLSearchParams({add:u,name:m('meta[propert
   // ---------- start ----------
 
   function readAddress() {
-    // …/wishlist/#owner=KEY signs this device in; …/wishlist/#owner asks for the key.
+    // …/benny#owner=KEY signs this device in; …/benny#owner asks for the key.
     const hash = location.hash.slice(1);
     if (hash.startsWith('owner')) {
       if (hash.startsWith('owner=')) setKey(decodeURIComponent(hash.slice(6)));
       else ui.keyBox = !key;
       history.replaceState(null, '', location.pathname + location.search);
     }
-    // …/wishlist/?add=<link>&name=…&image=…&price=…&variant=… is what the bookmarklet opens.
+    // …/benny?add=<link>&name=…&image=…&price=…&variant=… is what the bookmarklet opens.
     const params = new URLSearchParams(location.search);
     if (params.has('add')) {
       prefill = { url: params.get('add') };

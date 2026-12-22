@@ -5,7 +5,24 @@
     <meta name="description" content="Things Benny Jiang would like. Got one? Tell him so nobody buys it twice.">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
-    <link rel="canonical" href="https://bennyjiang.com/wishlist/">
+    <link rel="canonical" href="https://wishlist.im/benny">
+    <script>
+      // The wishlist used to live at bennyjiang.com/wishlist/, which still serves this file. Send visitors on
+      // with whatever the link carried, and keep the owner's devices in owner mode.
+      if (/(^|\.)bennyjiang\.com$/.test(location.hostname)) {
+        let hash = location.hash;
+        try {
+          const key = JSON.parse(localStorage.getItem('wishlist:key'));
+          if (key && !hash.startsWith('#owner=')) {
+            hash = '#owner=' + encodeURIComponent(key);
+            localStorage.removeItem('wishlist:key');
+          }
+        } catch {
+          // storage blocked: they can still open their owner link
+        }
+        location.replace('https://wishlist.im/benny' + location.search + hash);
+      }
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">
     <title>Wishlist · Benny Jiang</title>
     <style>

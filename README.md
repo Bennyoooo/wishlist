@@ -1,6 +1,6 @@
 # wishlist
 
-A wishlist at **https://bennyjiang.com/wishlist/**. Each item has a picture, which one is wanted
+A wishlist at **https://wishlist.im/benny**. Each item has a picture, which one is wanted
 (size, color, model) and a link to the shop.
 
 A visitor who buys something presses *I got this* and leaves their name and a note. Nothing is removed
@@ -8,7 +8,7 @@ at that point: the item shows *Maybe taken* to other visitors, and the owner dec
 
 ## Using it
 
-- **Add things:** open your owner link (`https://bennyjiang.com/wishlist/#owner=<key>`) once per device,
+- **Add things:** open your owner link (`https://wishlist.im/benny#owner=<key>`) once per device,
   then use *+ Add something*. Pasting a link fills in the name, picture and price when the shop allows it.
   *Which one* is where the exact variant goes.
 - **Add from a shop page:** in owner mode, drag the *+ wishlist* link at the bottom of the page to your
@@ -25,9 +25,12 @@ at that point: the item shows *Maybe taken* to other visitors, and the owner dec
 
 | Part | Where | What |
 | --- | --- | --- |
-| Page | `docs/` on GitHub Pages | Static HTML and one script, served at `bennyjiang.com/wishlist/` |
-| API | `api/wishlist.js` on Vercel (`benny-wishlist.vercel.app`) | One endpoint: read the list, buyer notes, and owner edits |
+| Page | `docs/` on Vercel | Static HTML and one script, served at `wishlist.im/benny` |
+| API | `api/wishlist.js` in the same Vercel project (`benny-wishlist`) | One endpoint: read the list, buyer notes, and owner edits |
 | Data | Vercel Blob, private store | A single `wishlist.json` |
+
+The wishlist used to be at `bennyjiang.com/wishlist/`. GitHub Pages still publishes `docs/` there from
+`main`, and the script at the top of `index.html` sends those visitors to the new address.
 
 The owner key is the `OWNER_KEY` environment variable on the Vercel project. To change it, replace the
 variable (`vercel env rm OWNER_KEY production`, then `vercel env add OWNER_KEY production`) and redeploy.
@@ -37,6 +40,6 @@ variable (`vercel env rm OWNER_KEY production`, then `vercel env add OWNER_KEY p
 ```sh
 npm install
 npm test          # logic and API tests, no network
-npm run dev       # http://localhost:4173/#owner=dev, list kept in .data/wishlist.json
-vercel deploy --prod   # ship API changes; page changes ship when main is pushed
+npm run dev       # http://localhost:4173/benny#owner=dev, list kept in .data/wishlist.json
+vercel deploy --prod   # ship page and API changes
 ```

@@ -1,5 +1,5 @@
 // Local preview: serves docs/ and the API on one port, storing the list in .data/wishlist.json.
-//   OWNER_KEY=dev node dev.js   then open http://localhost:4173/#owner=dev
+//   OWNER_KEY=dev node dev.js   then open http://localhost:4173/benny#owner=dev
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -22,7 +22,9 @@ createServer(async (req, res) => {
     res.writeHead(response.status, Object.fromEntries(response.headers));
     return res.end(Buffer.from(await response.arrayBuffer()));
   }
-  const path = normalize(url.pathname === '/' ? '/index.html' : url.pathname);
+  // Same addresses as vercel.json: the list is at /benny and the bare domain goes there.
+  if (url.pathname === '/') return res.writeHead(307, { location: '/benny' + url.search }).end();
+  const path = normalize(url.pathname === '/benny' ? '/index.html' : url.pathname);
   try {
     const file = await readFile(join(import.meta.dirname, 'docs', path));
     res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': 'no-store' });
@@ -30,4 +32,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, () => console.log(`Wishlist at http://localhost:${port}/  (owner: http://localhost:${port}/#owner=${ownerKey})`));
+}).listen(port, () => console.log(`Wishlist at http://localhost:${port}/benny  (owner: http://localhost:${port}/benny#owner=${ownerKey})`));

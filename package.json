@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "node dev.js",
-    "test": "node --test"
+    "test": "node --test",
+    "lists": "node --env-file=.env.local scripts/lists.js"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
-    "@vercel/blob": "^2.9.0"
+    "@vercel/blob": "^2.9.0",
+    "undici": "^6.29.2"
   }
 }

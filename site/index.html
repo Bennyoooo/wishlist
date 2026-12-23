@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Make your own wishlist</title>
+    <meta name="description" content="List the things you would like, share one link, and nobody buys you the same thing twice.">
+    <meta property="og:title" content="Make your own wishlist">
+    <meta property="og:description" content="List the things you would like, share one link, and nobody buys you the same thing twice.">
+    <meta property="og:url" content="https://wishlist.im/">
+    <meta name="twitter:card" content="summary">
+    <link rel="canonical" href="https://wishlist.im/">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <main id="maincontent">
+      <h1>Make your own wishlist</h1>
+
+      <p>People love you so much. Good news: now they can buy you something.</p>
+
+      <ol class="steps">
+        <li><b>Add</b> things you would like, with a link to the shop.</li>
+        <li><b>Share</b> your link with anyone who asks.</li>
+        <li><b>Decide</b> when someone says “I got this”, so nobody buys it twice.</li>
+      </ol>
+
+      <section class="yours" id="yours" hidden></section>
+
+      <form class="panel box" id="create">
+        <div class="fields">
+          <label>Your name
+            <input type="text" name="name" required maxlength="40" autocomplete="given-name" placeholder="Alice">
+          </label>
+          <label>Your link
+            <span class="address"><span id="host">wishlist.im/</span><input type="text" name="list" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="alice"></span>
+          </label>
+        </div>
+        <button type="submit" class="btn primary">Make my wishlist</button>
+        <p class="error" id="error" role="alert"></p>
+        <p class="hint">No account and no email. You get a private link that lets you edit your list.</p>
+      </form>
+
+      <noscript><p>Making a wishlist needs JavaScript.</p></noscript>
+
+      <p class="foot">See one: <a href="/benny">Benny's wishlist</a></p>
+    </main>
+    <script type="module" src="/home.js"></script>
+  </body>
+</html>

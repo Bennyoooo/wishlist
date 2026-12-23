@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>{{TITLE}}</title>
+    <meta name="description" content="{{INTRO}}">
+    <meta property="og:title" content="{{TITLE}}">
+    <meta property="og:description" content="{{INTRO}}">
+    <meta property="og:url" content="{{URL}}">
+    <meta name="twitter:card" content="summary">
+    <link rel="canonical" href="{{URL}}">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <main id="maincontent">
+      <p class="back" id="back"></p>
+      <h1 id="title">{{TITLE}}</h1>
+
+      <p id="intro">{{INTRO}}</p>
+
+      <ol class="steps">
+        <li><b>Pick</b> something from the list.</li>
+        <li><b>Buy</b> it from the shop it links to.</li>
+        <li><b>Say so</b> with “I got this”, so nobody buys it twice.</li>
+      </ol>
+
+      <div id="keep"></div>
+      <div id="inbox"></div>
+      <div id="bar"></div>
+      <div id="panel"></div>
+      <p id="flash" role="status" aria-live="polite"></p>
+      <p class="count" id="count"></p>
+      <ul id="list"><li class="empty">Loading the list…</li></ul>
+      <div id="bought"></div>
+
+      <noscript><p>This list needs JavaScript to load.</p></noscript>
+
+      <p class="foot" id="foot"></p>
+    </main>
+    <script type="application/json" id="boot">{{BOOT}}</script>
+    <script type="module" src="/wishlist.js"></script>
+  </body>
+</html>

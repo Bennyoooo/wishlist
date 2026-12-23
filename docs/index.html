@@ -12,6 +12,8 @@
       // If it doesn't answer, nothing is given up and the list keeps working here.
       if (/(^|\.)bennyjiang\.com$/.test(location.hostname)) {
         const { search, hash } = location; // read first: wishlist.js tidies the address
+        let inUse = false; // someone is already writing a note here: let them finish and move them next time
+        for (const type of ['click', 'input']) addEventListener(type, () => (inUse = true), { capture: true });
         const move = async () => {
           let key = null;
           try {
@@ -24,13 +26,14 @@
             const res = await fetch('https://wishlist.im/api/wishlist', {
               headers: key ? { authorization: `Bearer ${key}` } : {},
               cache: 'no-store',
-              signal: AbortSignal.timeout(4000),
+              signal: AbortSignal.timeout?.(4000),
             });
             if (res.status === 401) key = null; // the owner key has changed since: don't pass on the old one
             else if (!res.ok) return;
           } catch {
             return;
           }
+          if (inUse) return;
           try {
             localStorage.removeItem('wishlist:key');
           } catch {

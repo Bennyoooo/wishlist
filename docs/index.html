@@ -7,20 +7,40 @@
     <meta name="robots" content="noindex">
     <link rel="canonical" href="https://wishlist.im/benny">
     <script>
-      // The wishlist used to live at bennyjiang.com/wishlist/, which still serves this file. Send visitors on
-      // with whatever the link carried, and keep the owner's devices in owner mode.
+      // The wishlist used to live at bennyjiang.com/wishlist/, which still serves this file. Once the new address
+      // answers, send visitors there with whatever the link carried, and keep the owner's devices in owner mode.
+      // If it doesn't answer, nothing is given up and the list keeps working here.
       if (/(^|\.)bennyjiang\.com$/.test(location.hostname)) {
-        let hash = location.hash;
-        try {
-          const key = JSON.parse(localStorage.getItem('wishlist:key'));
-          if (key && !hash.startsWith('#owner=')) {
-            hash = '#owner=' + encodeURIComponent(key);
-            localStorage.removeItem('wishlist:key');
+        const { search, hash } = location; // read first: wishlist.js tidies the address
+        const move = async () => {
+          let key = null;
+          try {
+            // A link that brings its own key wins over the one saved here.
+            if (!hash.startsWith('#owner=')) key = JSON.parse(localStorage.getItem('wishlist:key'));
+          } catch {
+            // storage blocked: they can still open their owner link
           }
-        } catch {
-          // storage blocked: they can still open their owner link
-        }
-        location.replace('https://wishlist.im/benny' + location.search + hash);
+          try {
+            const res = await fetch('https://wishlist.im/api/wishlist', {
+              headers: key ? { authorization: `Bearer ${key}` } : {},
+              cache: 'no-store',
+              signal: AbortSignal.timeout(4000),
+            });
+            if (res.status === 401) key = null; // the owner key has changed since: don't pass on the old one
+            else if (!res.ok) return;
+          } catch {
+            return;
+          }
+          try {
+            localStorage.removeItem('wishlist:key');
+          } catch {
+            // storage blocked: there is nothing to remove
+          }
+          location.replace('https://wishlist.im/benny' + search + (key ? '#owner=' + encodeURIComponent(key) : hash));
+        };
+        // Browsers may load the page before it is opened, and drop it again. Wait until it is really opened.
+        if (document.prerendering) document.addEventListener('prerenderingchange', move, { once: true });
+        else move();
       }
     </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">

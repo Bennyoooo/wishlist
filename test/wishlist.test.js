@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MockAgent, getGlobalDispatcher, setGlobalDispatcher } from 'undici';
 import { Fail, apply, cleanUrl, firstList, listName, newList, newListName, normalize, view } from '../lib/core.js';
 import { createHandler, createListsHandler } from '../lib/handler.js';
 import { checkUrl, isPublic, publicLookup, readPage } from '../lib/lookup.js';
 import { createPageHandler } from '../lib/page.js';
-import { Conflict, Taken, fileStore, pathFor } from '../lib/store.js';
+import { Conflict, Taken, blobStore, fileStore, pathFor } from '../lib/store.js';
 
 const KEY = 'k'.repeat(32);
 const OTHER_KEY = 'o'.repeat(32);
@@ -488,6 +490,65 @@ test('the folder store refuses stale writes and double creation', async () => {
   } finally {
     await rm(folder, { recursive: true });
   }
+});
+
+/** Vercel Blob as it really answers: past about 1,000 bytes a read is compressed and its tag gets a W/ in front. */
+function fakeBlob(t) {
+  const files = new Map();
+  const tag = (raw) => `"${createHash('md5').update(raw).digest('hex')}"`;
+  const agent = new MockAgent();
+  agent.disableNetConnect();
+  agent
+    .get('https://store1.private.blob.vercel-storage.com')
+    .intercept({ path: () => true, method: 'GET' })
+    .reply(({ path }) => {
+      const raw = files.get(path.slice(1).split('?')[0]);
+      if (raw === undefined) return { statusCode: 404, data: '' };
+      const etag = raw.length < 1000 ? tag(raw) : `W/${tag(raw)}`;
+      return { statusCode: 200, data: raw, responseOptions: { headers: { 'content-type': 'application/json', etag } } };
+    })
+    .persist();
+  agent
+    .get('https://vercel.com')
+    .intercept({ path: (path) => path.startsWith('/api/blob'), method: 'PUT' })
+    .reply(({ path, headers, body }) => {
+      const name = new URL(path, 'https://vercel.com').searchParams.get('pathname');
+      const sent = new Headers(headers);
+      const refuse = (statusCode, code, message) => ({ statusCode, data: { error: { code, message } } });
+      const there = files.get(name);
+      if (sent.has('x-if-match')) {
+        if (there === undefined || sent.get('x-if-match') !== tag(there)) return refuse(412, 'precondition_failed', 'ETag mismatch.');
+      } else if (there !== undefined) return refuse(400, 'bad_request', 'This blob already exists.');
+      files.set(name, String(body));
+      return { statusCode: 200, data: { pathname: name, etag: tag(String(body)) } };
+    })
+    .persist();
+
+  const before = { dispatcher: getGlobalDispatcher(), token: process.env.BLOB_READ_WRITE_TOKEN };
+  setGlobalDispatcher(agent);
+  process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_store1_secret';
+  t.after(async () => {
+    setGlobalDispatcher(before.dispatcher);
+    if (before.token === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = before.token;
+    await agent.close();
+  });
+}
+
+test('a list can still be changed once it is long enough for storage to compress it', async (t) => {
+  fakeBlob(t);
+  const call = client(createHandler({ store: blobStore, ownerKey: 'secret', topic: '', notify: async () => {} }));
+  let last;
+  for (let n = 1; n <= 8; n++) {
+    last = await call({ action: 'add', name: `Thing ${n}`, url: `https://shop.example/${'x'.repeat(150)}/${n}` }, 'secret');
+    assert.equal(last.status, 200, `adding thing ${n}`);
+  }
+  assert.equal((await call({ action: 'request', id: last.id, by: 'Ana' })).status, 200, 'visitors can still leave a note');
+
+  const { state, etag } = await blobStore.load('benny');
+  assert.equal(state.items.length, 8);
+  await blobStore.save('benny', { ...state, items: state.items.slice(1) }, etag);
+  await assert.rejects(blobStore.save('benny', state, etag), Conflict, 'a stale write is still refused');
 });
 
 // ---- the owner keys a browser holds ----

@@ -524,13 +524,26 @@ function fakeBlob(t) {
     })
     .persist();
 
-  const before = { dispatcher: getGlobalDispatcher(), token: process.env.BLOB_READ_WRITE_TOKEN };
+  // Without a VERCEL_OIDC_TOKEN the SDK goes looking for the developer's own Vercel login, and when it can't renew
+  // that one (nothing gets past the agent above) it erases it. So give it one that looks valid.
+  const env = {
+    BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_store1_secret',
+    BLOB_STORE_ID: undefined,
+    VERCEL_OIDC_TOKEN: `x.${Buffer.from(JSON.stringify({ exp: 99999999999 })).toString('base64url')}.x`,
+  };
+  const setEnv = (values) => {
+    for (const [name, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  const before = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
+  const dispatcher = getGlobalDispatcher();
   setGlobalDispatcher(agent);
-  process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_store1_secret';
+  setEnv(env);
   t.after(async () => {
-    setGlobalDispatcher(before.dispatcher);
-    if (before.token === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
-    else process.env.BLOB_READ_WRITE_TOKEN = before.token;
+    setGlobalDispatcher(dispatcher);
+    setEnv(before);
     await agent.close();
   });
 }
